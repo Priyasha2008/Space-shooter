@@ -90,14 +90,14 @@
       }
     }
 
-    // Track which keys are held down
-    const keys = {};
-
     // Bullets array and shoot cooldown
     const bullets = [];
     const BULLET_SPEED = 8;
     const SHOOT_COOLDOWN = 250; // ms
     let lastShotTime = 0;
+
+    // Track which keys are held down
+    const keys = {};
 
     // Enemies
     const enemies = [];
@@ -105,6 +105,18 @@
     const ENEMY_SPEED = 2;
     const ENEMY_SPAWN_INTERVAL = 1000; // ms
     let lastSpawnTime = 0;
+
+    // Monster colour palette — one picked per enemy at spawn
+    const MONSTER_COLORS = [
+      '#ff3333', // red
+      '#ff8800', // orange
+      '#ffcc00', // yellow
+      '#33cc33', // green
+      '#33aaff', // blue
+      '#cc44ff', // purple
+      '#ff44aa', // pink
+      '#00ddaa', // teal
+    ];
 
     // Boss
     const BOSS_SIZE = 70;
@@ -581,7 +593,8 @@
 
     function spawnEnemy() {
       const x = Math.random() * (canvas.width - ENEMY_SIZE);
-      enemies.push({ x, y: -ENEMY_SIZE });
+      const color = MONSTER_COLORS[Math.floor(Math.random() * MONSTER_COLORS.length)];
+      enemies.push({ x, y: -ENEMY_SIZE, color });
     }
 
     function spawnBoss() {
@@ -655,6 +668,7 @@
             enemies.splice(ei, 1);
             bullets.splice(bi, 1);
             score += 10;
+            lives++;
             spawnParticles(e.x + ENEMY_SIZE / 2, e.y + ENEMY_SIZE / 2);
             playExplosionSound();
             break;
@@ -691,14 +705,131 @@
       }
     }
 
+    function drawMonster(x, y, size, color) {
+      const cx = x + size / 2;
+
+      ctx.save();
+
+      // ── Body (rounded rectangle) ─────────────────────────────────────────
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x + 2, y + 2, size - 4, size - 6, 6);
+      ctx.fill();
+
+      // Darker outline
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // ── Horns (two small triangles on top) ───────────────────────────────
+      ctx.fillStyle = color;
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 1;
+
+      // Left horn
+      ctx.beginPath();
+      ctx.moveTo(x + 6,  y + 4);
+      ctx.lineTo(x + 10, y - 6);
+      ctx.lineTo(x + 14, y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Right horn
+      ctx.beginPath();
+      ctx.moveTo(x + size - 14, y + 4);
+      ctx.lineTo(x + size - 10, y - 6);
+      ctx.lineTo(x + size - 6,  y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // ── Eyes (two white circles with dark pupils) ────────────────────────
+      const eyeY  = y + size * 0.38;
+      const eyeR  = size * 0.13;
+      const eyeLX = cx - size * 0.18;
+      const eyeRX = cx + size * 0.18;
+
+      // Whites
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(eyeLX, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(eyeRX, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pupils
+      ctx.fillStyle = '#111111';
+      const pupilR = eyeR * 0.55;
+      ctx.beginPath();
+      ctx.arc(eyeLX + 1, eyeY + 1, pupilR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(eyeRX + 1, eyeY + 1, pupilR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ── Angry brow lines ─────────────────────────────────────────────────
+      ctx.strokeStyle = '#222222';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+
+      ctx.beginPath();
+      ctx.moveTo(eyeLX - eyeR, eyeY - eyeR - 1);
+      ctx.lineTo(eyeLX + eyeR, eyeY - eyeR + 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(eyeRX - eyeR, eyeY - eyeR + 2);
+      ctx.lineTo(eyeRX + eyeR, eyeY - eyeR - 1);
+      ctx.stroke();
+
+      // ── Mouth (jagged grin) ───────────────────────────────────────────────
+      const mouthY = y + size * 0.68;
+      const mouthL = cx - size * 0.22;
+      const mouthR = cx + size * 0.22;
+      const toothH = size * 0.1;
+
+      ctx.fillStyle = '#111111';
+      ctx.beginPath();
+      ctx.moveTo(mouthL, mouthY);
+      // Three tiny teeth
+      const tw = (mouthR - mouthL) / 3;
+      for (let t = 0; t < 3; t++) {
+        const tx = mouthL + t * tw;
+        ctx.lineTo(tx,      mouthY);
+        ctx.lineTo(tx + tw * 0.3, mouthY + toothH);
+        ctx.lineTo(tx + tw * 0.7, mouthY + toothH);
+        ctx.lineTo(tx + tw, mouthY);
+      }
+      ctx.lineTo(mouthR, mouthY - toothH * 0.5);
+      ctx.lineTo(mouthL, mouthY - toothH * 0.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // ── Feet / spikes at bottom ───────────────────────────────────────────
+      const feetY = y + size - 3;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 1;
+
+      const feetPositions = [cx - size * 0.22, cx, cx + size * 0.22];
+      for (const fx of feetPositions) {
+        ctx.beginPath();
+        ctx.moveTo(fx - 3, feetY);
+        ctx.lineTo(fx,     feetY + 6);
+        ctx.lineTo(fx + 3, feetY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
     function drawEnemies() {
       for (const e of enemies) {
-        // Red square with a slightly brighter border
-        ctx.fillStyle = '#cc0000';
-        ctx.fillRect(e.x, e.y, ENEMY_SIZE, ENEMY_SIZE);
-        ctx.strokeStyle = '#ff4444';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(e.x, e.y, ENEMY_SIZE, ENEMY_SIZE);
+        drawMonster(e.x, e.y, ENEMY_SIZE, e.color);
       }
     }
 
